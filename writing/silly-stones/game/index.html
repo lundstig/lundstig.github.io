@@ -162,6 +162,7 @@ function popRock(i) {
   pops.push({ i, t: 0, x: L.ox + (s.x + s.w / 2) * L.s, y: L.oy + (s.y + s.h / 2) * L.s });
   dust(L.ox + (s.x + s.w / 2) * L.s, L.oy + (s.y + s.h * 0.8) * L.s, 14, false, 120, "255,250,240");
   ping(taken, "sine");
+  navigator.vibrate?.(20); // iOS Safari has no vibrate
   const left = STONES.length - taken;
   if (taken >= 4 && left > 0) $("rest").classList.add("on");
   if (left === 0) { $("rest").classList.remove("on"); setTimeout(startPan, 450); }
