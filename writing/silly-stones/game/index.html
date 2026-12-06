@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Silly stones</title>
+<style>
+@font-face { font-family: "Space Mono"; src: url("space-mono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #b3a696;
+  color: #f3ece0;
+  font-family: "Space Mono", ui-monospace, monospace;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* On the table a vertical swipe still scrolls the page around the toy; in space every touch is the toy's. */
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: pan-y; display: block; }
+canvas.space { touch-action: none; }
+
+button {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font: 18px/1 system-ui, sans-serif;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .4s;
+}
+button.on { opacity: 1; pointer-events: auto; }
+.rest { left: 50%; bottom: 28px; transform: translateX(-50%); border: 1px solid #2a221944; background: #ffffff66; color: #2a2219; }
+.sound { right: 12px; bottom: 14px; border: 1px solid #ffffff33; background: #0008; color: inherit; font-size: 16px; }
+.hint { position: fixed; left: 16px; right: 16px; bottom: 30px; text-align: center; font-size: 12px; letter-spacing: .06em; opacity: 0; transition: opacity .8s; pointer-events: none; }
+.hint.on { opacity: .7; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<button class="rest" id="rest" aria-label="Send up the rest">↑</button>
+<div class="hint" id="hint">tap to crush · hold to gather</div>
+<button class="sound" id="sound" aria-label="Sound on/off">🔊</button>
+
+<script>
+// A photo of an empty table, and every stone cut out twice: the stone alone (rocks.webp) and the
+// stone with its patch of table and shadow (patches.webp). ax is each sprite's x in its atlas.
+const DATA = {"table":{"w":1080,"h":2140},"stones":[{"x":49,"y":533,"w":123,"h":127,"crystal":false,"ax":0,"p":{"x":27,"y":511,"w":183,"h":199,"ax":0}},{"x":332,"y":614,"w":122,"h":103,"crystal":false,"ax":123,"p":{"x":310,"y":592,"w":180,"h":146,"ax":183}},{"x":516,"y":686,"w":193,"h":118,"crystal":false,"ax":245,"p":{"x":494,"y":664,"w":253,"h":196,"ax":363}},{"x":41,"y":748,"w":172,"h":154,"crystal":true,"ax":438,"p":{"x":19,"y":726,"w":232,"h":221,"ax":616}},{"x":276,"y":751,"w":183,"h":136,"crystal":false,"ax":610,"p":{"x":254,"y":731,"w":243,"h":190,"ax":848}},{"x":463,"y":884,"w":108,"h":112,"crystal":false,"ax":793,"p":{"x":441,"y":862,"w":168,"h":180,"ax":1091}},{"x":631,"y":860,"w":105,"h":110,"crystal":true,"ax":901,"p":{"x":609,"y":838,"w":145,"h":169,"ax":1259}},{"x":758,"y":789,"w":177,"h":178,"crystal":true,"ax":1006,"p":{"x":746,"y":767,"w":227,"h":262,"ax":1404}},{"x":924,"y":931,"w":141,"h":127,"crystal":false,"ax":1183,"p":{"x":902,"y":909,"w":178,"h":217,"ax":1631}},{"x":104,"y":953,"w":117,"h":145,"crystal":false,"ax":1324,"p":{"x":82,"y":931,"w":176,"h":225,"ax":1809}},{"x":287,"y":920,"w":125,"h":227,"crystal":false,"ax":1441,"p":{"x":265,"y":903,"w":185,"h":292,"ax":1985}},{"x":517,"y":1027,"w":201,"h":151,"crystal":false,"ax":1566,"p":{"x":495,"y":1005,"w":261,"h":238,"ax":2170}},{"x":827,"y":1034,"w":155,"h":139,"crystal":false,"ax":1767,"p":{"x":805,"y":1012,"w":215,"h":229,"ax":2431}},{"x":15,"y":1144,"w":148,"h":118,"crystal":false,"ax":1922,"p":{"x":0,"y":1122,"w":197,"h":208,"ax":2646}},{"x":196,"y":1210,"w":174,"h":162,"crystal":false,"ax":2070,"p":{"x":174,"y":1188,"w":234,"h":252,"ax":2843}},{"x":408,"y":1191,"w":144,"h":134,"crystal":true,"ax":2244,"p":{"x":386,"y":1169,"w":204,"h":224,"ax":3077}},{"x":664,"y":1262,"w":111,"h":117,"crystal":false,"ax":2388,"p":{"x":642,"y":1240,"w":171,"h":207,"ax":3281}},{"x":866,"y":1303,"w":92,"h":83,"crystal":false,"ax":2499,"p":{"x":844,"y":1281,"w":152,"h":173,"ax":3452}}]};
+const STONES = DATA.stones, TABLE = DATA.table;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("canvas"), g = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1, unit = 0.5;
+const L = { s: 1, ox: 0, oy: 0 }; // where the table photo sits on screen
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PAN = 3.2; // seconds of flight from the table to space
+
+let state = "table", panT = 0, arrived = false, shake = 0, spawnT = 0, hintT = 0, taken = 0;
+let rocks = [], parts = [], rings = [], stars = [], clouds = [], pops = [], hold = null;
+const gone = STONES.map(() => false);
+
+const load = (src) => { const i = new Image(); i.src = src; return i; };
+const tableImg = load("table.jpg"), rockAtlas = load("rocks.webp"), patchAtlas = load("patches.webp");
+const ready = () => tableImg.complete && rockAtlas.complete && patchAtlas.complete;
+const drawRock = (i, x, y, w, h) => { const s = STONES[i]; g.drawImage(rockAtlas, s.ax, 0, s.w, s.h, x, y, w, h); };
+const drawPatch = (i, x, y, w, h) => { const p = STONES[i].p; g.drawImage(patchAtlas, p.ax, 0, p.w, p.h, x, y, w, h); };
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const smooth = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth;
+  H = innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  unit = Math.max(0.42, Math.min(0.9, Math.min(W, H) / 800));
+  // The photo covers the screen, but every stone always stays in view.
+  L.s = Math.min(Math.max(W / TABLE.w, H / TABLE.h), Math.max(H / 1180, 0.01));
+  L.ox = (W - TABLE.w * L.s) / 2;
+  const ih = TABLE.h * L.s;
+  L.oy = ih >= H ? Math.max(H - ih, Math.min(0, H / 2 - 970 * L.s)) : (H - ih) / 2;
+  stars = [];
+  for (let i = 0; i < Math.round((W * H) / 5200); i++) stars.push({ x: Math.random() * W, y: Math.random() * H, z: rnd(0.2, 1), p: Math.random() * 6.28 });
+  clouds = [];
+  for (let i = 0; i < 15; i++) {
+    const blobs = [], n = 5 + Math.floor(Math.random() * 4), sc = rnd(0.7, 1.5) * Math.min(W, H) * 0.22;
+    for (let k = 0; k < n; k++) blobs.push({ x: rnd(-1.4, 1.4) * sc, y: rnd(-0.35, 0.35) * sc, r: rnd(0.55, 1) * sc });
+    clouds.push({ x: rnd(-0.1, 1.1) * W, wy: rnd(1.5, 4.3), blobs });
+  }
+}
+
+function makeRock(i, x, y, vx, vy) { return { i, x, y, vx, vy, a: rnd(0, 6.28), spin: rnd(-0.8, 0.8), born: 1, enter: false }; }
+function radius(r) { const s = STONES[r.i]; return unit * (s.w + s.h) * 0.23; }
+function arrive() {
+  rocks = STONES.map((s, i) => {
+    const y0 = -rnd(50, H * 0.5);
+    const r = makeRock(i, rnd(0.08, 0.92) * W, y0, rnd(-30, 30), (rnd(0.12, 0.88) * H - y0) * 1.4 + 60);
+    r.enter = true;
+    return r;
+  });
+}
+
+/* ---------- sound ---------- */
+let AC = null, sound = true;
+function audio() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {} }
+function boom(power) {
+  if (!AC || !sound) return;
+  try {
+    const t = AC.currentTime, len = 0.35 + power * 0.6;
+    const b = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+    const n = AC.createBufferSource(); n.buffer = b;
+    const f = AC.createBiquadFilter(); f.type = "lowpass";
+    f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(120, t + len);
+    const gn = AC.createGain(); gn.gain.value = 0.2 + power * 0.3;
+    n.connect(f).connect(gn).connect(AC.destination); n.start();
+    const o = AC.createOscillator(), og = AC.createGain();
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.4);
+    og.gain.setValueAtTime(0.12 + power * 0.2, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(og).connect(AC.destination); o.start(); o.stop(t + 0.5);
+  } catch (e) {}
+}
+function ping(n, type) {
+  if (!AC || !sound) return;
+  try {
+    const t = AC.currentTime, o = AC.createOscillator(), og = AC.createGain();
+    const f0 = 330 * Math.pow(1.0595, Math.min(n, 24));
+    o.type = type || "triangle";
+    o.frequency.setValueAtTime(f0, t);
+    if (type) o.frequency.exponentialRampToValueAtTime(f0 * 2, t + 0.18);
+    og.gain.setValueAtTime(0.12, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(og).connect(AC.destination); o.start(); o.stop(t + 0.32);
+  } catch (e) {}
+}
+function whoosh() {
+  if (!AC || !sound) return;
+  try {
+    const t = AC.currentTime, len = PAN, b = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) { const p = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(p * Math.PI) ** 2; }
+    const n = AC.createBufferSource(); n.buffer = b;
+    const f = AC.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(1600, t + len * 0.5); f.frequency.exponentialRampToValueAtTime(150, t + len);
+    const gn = AC.createGain(); gn.gain.value = 0.3;
+    n.connect(f).connect(gn).connect(AC.destination); n.start();
+  } catch (e) {}
+}
+
+/* ---------- the table ---------- */
+function popRock(i) {
+  if (gone[i]) return;
+  gone[i] = true;
+  taken++;
+  const s = STONES[i];
+  pops.push({ i, t: 0, x: L.ox + (s.x + s.w / 2) * L.s, y: L.oy + (s.y + s.h / 2) * L.s });
+  dust(L.ox + (s.x + s.w / 2) * L.s, L.oy + (s.y + s.h * 0.8) * L.s, 14, false, 120, "255,250,240");
+  ping(taken, "sine");
+  const left = STONES.length - taken;
+  if (taken >= 4 && left > 0) $("rest").classList.add("on");
+  if (left === 0) { $("rest").classList.remove("on"); setTimeout(startPan, 450); }
+}
+function tapTable(x, y) {
+  const ix = (x - L.ox) / L.s, iy = (y - L.oy) / L.s, pad = 16 / L.s;
+  let best = -1, bestD = 1e9;
+  STONES.forEach((s, i) => {
+    if (gone[i]) return;
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+    if (Math.abs(ix - cx) < s.w / 2 + pad && Math.abs(iy - cy) < s.h / 2 + pad) {
+      const d = Math.hypot(ix - cx, iy - cy);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+  });
+  if (best >= 0) popRock(best);
+}
+function startPan() {
+  if (state !== "table") return;
+  state = "pan"; panT = 0; arrived = false;
+  canvas.classList.add("space");
+  whoosh();
+}
+
+/* ---------- space ---------- */
+function charge() { return hold ? Math.min(1, (performance.now() - hold.t0) / 1500) : 0; }
+function blastRadius(c) { return 46 * unit * 2 + c * Math.min(W, H) * 0.34; }
+function dust(x, y, n, crystal, speed, color) {
+  for (let k = 0; k < n && parts.length < 700; k++) {
+    const a = rnd(0, 6.28), v = rnd(0.2, 1) * speed;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: rnd(0.5, 1.4), s: rnd(1, 2.8),
+      c: color || (crystal ? "159,232,255" : Math.random() < 0.5 ? "255,179,71" : "240,230,210") });
+  }
+}
+// Crushed stones turn straight into dust; anything near the blast gets pushed away.
+function blast(x, y, c) {
+  const R = blastRadius(c);
+  let hits = 0;
+  for (const r of rocks) {
+    const dx = r.x - x, dy = r.y - y, d = Math.hypot(dx, dy) || 1;
+    if (d < R + radius(r) * 0.5) {
+      r.dead = true;
+      hits++;
+      dust(r.x, r.y, 34, STONES[r.i].crystal, 190);
+    } else if (d < R * 2.2) {
+      const f = (1 - d / (R * 2.2)) * 260;
+      r.vx += (dx / d) * f; r.vy += (dy / d) * f;
+    }
+  }
+  rocks = rocks.filter((r) => !r.dead);
+  if (hits || c > 0.15) { rings.push({ x, y, R, l: 1 }); boom(Math.max(c, 0.1)); }
+  if (hits) ping(hits * 2);
+  if (!reduceMotion && hits) shake = Math.min(16, 3 + hits * 1.6);
+}
+function arriveInSpace() {
+  audio();
+  state = "space"; spawnT = 0; hintT = 5;
+  document.body.style.background = "#07080f";
+  ["hint", "sound"].forEach((id) => $(id).classList.add("on"));
+}
+// New stones drift in from the edges, so there's always something to crush.
+function spawn() {
+  const i = Math.floor(Math.random() * STONES.length), side = Math.floor(Math.random() * 4), m = 80;
+  let x, y;
+  if (side === 0) { x = -m; y = rnd(0, H); } else if (side === 1) { x = W + m; y = rnd(0, H); } else if (side === 2) { x = rnd(0, W); y = -m; } else { x = rnd(0, W); y = H + m; }
+  const tx = rnd(W * 0.25, W * 0.75), ty = rnd(H * 0.25, H * 0.75), d = Math.hypot(tx - x, ty - y), v = rnd(35, 75);
+  const r = makeRock(i, x, y, ((tx - x) / d) * v, ((ty - y) / d) * v);
+  r.born = 0;
+  rocks.push(r);
+}
+
+function step(dt) {
+  for (const p of pops) p.t += dt / 0.45;
+  pops = pops.filter((p) => p.t < 1);
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.5 * dt; p.vy *= 1 - 1.5 * dt; p.l -= dt; }
+  parts = parts.filter((p) => p.l > 0);
+  for (const r of rings) r.l -= dt * 2.2;
+  rings = rings.filter((r) => r.l > 0);
+  shake *= Math.pow(0.02, dt);
+  if (state === "table") return;
+  if (state === "pan") {
+    panT += dt / PAN;
+    if (!arrived && panT > 0.66) { arrived = true; arrive(); }
+    if (panT >= 1) { panT = 1; arriveInSpace(); }
+  }
+  if (state === "space") {
+    hintT -= dt;
+    if (hintT < 0) $("hint").classList.remove("on");
+    spawnT -= dt;
+    if (spawnT < 0 && rocks.length < 14) { spawn(); spawnT = 0.8; }
+  }
+  const c = charge();
+  for (const r of rocks) {
+    if (hold) {
+      // Holding pulls stones in, with a little swirl.
+      const dx = hold.x - r.x, dy = hold.y - r.y, d = Math.hypot(dx, dy) || 1, range = blastRadius(c) * 2 + 110;
+      const f = d < range ? (260 + c * 520) * Math.min(1, 110 / (d + 40)) * (1 - (d / range) * 0.6) : 0;
+      r.vx += ((dx / d) * f - (dy / d) * f * 0.35) * dt;
+      r.vy += ((dy / d) * f + (dx / d) * f * 0.35) * dt;
+      const damp = d < 90 ? 3.2 : 1.1;
+      r.vx -= r.vx * damp * dt; r.vy -= r.vy * damp * dt;
+    } else {
+      const sp = Math.hypot(r.vx, r.vy);
+      if (sp > 70) { const k = 1 - (r.enter ? 1.4 : 0.9) * dt; r.vx *= k; r.vy *= k; }
+    }
+    r.x += r.vx * dt; r.y += r.vy * dt; r.a += r.spin * dt;
+    r.born = Math.min(1, r.born + dt * 3);
+    const m = radius(r) + 10;
+    if (r.enter) { if (r.y > m) r.enter = false; continue; }
+    // Wrap around the screen edges.
+    if (r.x < -m - 80) r.x = W + m; else if (r.x > W + m + 80) r.x = -m;
+    if (r.y < -m - 80) r.y = H + m; else if (r.y > H + m + 80) r.y = -m;
+  }
+  // Stones bump into each other.
+  for (let a = 0; a < rocks.length; a++) for (let b = a + 1; b < rocks.length; b++) {
+    const p = rocks[a], q = rocks[b], dx = q.x - p.x, dy = q.y - p.y, rr = (radius(p) + radius(q)) * 0.85, d2 = dx * dx + dy * dy;
+    if (d2 < rr * rr && d2 > 0.01) {
+      const d = Math.sqrt(d2), o = (rr - d) * 0.5, nx = dx / d, ny = dy / d;
+      p.x -= nx * o; p.y -= ny * o; q.x += nx * o; q.y += ny * o;
+      const rv = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
+      if (rv < 0) { p.vx += nx * rv * 0.8; p.vy += ny * rv * 0.8; q.vx -= nx * rv * 0.8; q.vy -= ny * rv * 0.8; }
+    }
+  }
+}
+
+function drawSpace(now) {
+  g.fillStyle = "#07080f";
+  g.fillRect(0, 0, W, H);
+  let n = g.createRadialGradient(W * 0.2, H * 0.25, 0, W * 0.2, H * 0.25, Math.max(W, H) * 0.7);
+  n.addColorStop(0, "rgba(70,50,110,.35)"); n.addColorStop(1, "rgba(7,8,15,0)");
+  g.fillStyle = n; g.fillRect(0, 0, W, H);
+  n = g.createRadialGradient(W * 0.85, H * 0.8, 0, W * 0.85, H * 0.8, Math.max(W, H) * 0.6);
+  n.addColorStop(0, "rgba(20,80,100,.3)"); n.addColorStop(1, "rgba(7,8,15,0)");
+  g.fillStyle = n; g.fillRect(0, 0, W, H);
+  for (const s of stars) {
+    const tw = 0.55 + 0.45 * Math.sin((now / 700) * s.z + s.p);
+    g.fillStyle = "rgba(255,250,235," + s.z * tw + ")";
+    const x = (s.x + (now / 1000) * s.z * 4) % W;
+    g.fillRect(x, s.y, s.z * 1.8, s.z * 1.8);
+  }
+}
+function drawTable(off) {
+  if (!ready()) return;
+  g.save();
+  g.translate(0, off);
+  const cover = Math.max(W / TABLE.w, H / TABLE.h);
+  if (L.ox > 0) g.drawImage(tableImg, (W - TABLE.w * cover) / 2, (H - TABLE.h * cover) / 2, TABLE.w * cover, TABLE.h * cover);
+  g.drawImage(tableImg, L.ox, L.oy, TABLE.w * L.s, TABLE.h * L.s);
+  STONES.forEach((s, i) => { if (!gone[i]) drawPatch(i, L.ox + s.p.x * L.s, L.oy + s.p.y * L.s, s.p.w * L.s, s.p.h * L.s); });
+  for (const q of parts) { g.fillStyle = "rgba(" + q.c + "," + Math.min(1, q.l * 1.4) + ")"; g.fillRect(q.x, q.y, q.s * 1.4, q.s * 1.4); }
+  for (const o of pops) {
+    const s = STONES[o.i], e = o.t * o.t, sc = L.s * (1 + 0.5 * o.t), y = o.y - e * (o.y + s.h * sc);
+    g.globalAlpha = 1 - smooth(0.75, 1, o.t);
+    drawRock(o.i, o.x - (s.w * sc) / 2, y - (s.h * sc) / 2, s.w * sc, s.h * sc);
+    g.globalAlpha = 0.25 * (1 - o.t); // its shadow, left behind
+    drawRock(o.i, o.x - (s.w * sc) / 2, y - (s.h * sc) / 2 + e * 60 + 14, s.w * sc, s.h * sc);
+  }
+  g.globalAlpha = 1;
+  g.restore();
+}
+function draw(now) {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (state === "table") { drawTable(0); return; }
+  drawSpace(now);
+  if (state === "pan") {
+    const p = panT, cam = H * 5.4 * (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+    const skyA = 1 - smooth(0.5, 0.9, p), k = smooth(0.05, 0.6, p);
+    g.globalAlpha = skyA;
+    g.fillStyle = "rgb(" + Math.round(150 - 120 * k) + "," + Math.round(196 - 140 * k) + "," + Math.round(236 - 110 * k) + ")";
+    g.fillRect(0, 0, W, H);
+    for (const c of clouds) {
+      const y = cam - c.wy * H + H * 0.3;
+      if (y < -H * 0.5 || y > H * 1.5) continue;
+      for (const b of c.blobs) {
+        const gr = g.createRadialGradient(c.x + b.x, y + b.y, 0, c.x + b.x, y + b.y, b.r);
+        gr.addColorStop(0, "rgba(255,255,255,.75)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(c.x + b.x, y + b.y, b.r, 0, 6.28); g.fill();
+      }
+    }
+    // Speed lines.
+    const sp = Math.sin(p * Math.PI);
+    g.strokeStyle = "rgba(255,255,255," + 0.25 * sp + ")";
+    g.lineWidth = 1.5;
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 97.3 + 13) % W, y = ((i * 211 + now * 1.6) % (H + 200)) - 100;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 60 + 120 * sp); g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (cam < H * 1.3) drawTable(cam);
+  }
+  g.save();
+  if (shake > 0.3) g.translate(rnd(-shake, shake), rnd(-shake, shake));
+  if (hold) {
+    const c = charge(), R = blastRadius(c), ph = (now / 500) % 1;
+    const glow = g.createRadialGradient(hold.x, hold.y, 0, hold.x, hold.y, R);
+    glow.addColorStop(0, "rgba(255,179,71," + (0.25 + c * 0.25) + ")"); glow.addColorStop(0.6, "rgba(159,232,255,.07)"); glow.addColorStop(1, "rgba(159,232,255,0)");
+    g.fillStyle = glow; g.beginPath(); g.arc(hold.x, hold.y, R, 0, 6.28); g.fill();
+    g.lineWidth = 1.5; g.setLineDash([6, 8]); g.lineDashOffset = -now / 40;
+    g.strokeStyle = "rgba(255,220,170," + (0.4 + c * 0.5) + ")";
+    g.beginPath(); g.arc(hold.x, hold.y, R, 0, 6.28); g.stroke(); g.setLineDash([]);
+    for (let k = 0; k < 3; k++) {
+      const q = 1 - ((ph + k / 3) % 1);
+      g.strokeStyle = "rgba(159,232,255," + 0.35 * (1 - q) + ")";
+      g.beginPath(); g.arc(hold.x, hold.y, R * q, 0, 6.28); g.stroke();
+    }
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(hold.x, hold.y, 3 + c * 5, 0, 6.28); g.fill();
+  }
+  if (ready()) for (const r of rocks) {
+    const s = STONES[r.i], sc = unit * (0.5 + 0.5 * r.born);
+    if (s.crystal) {
+      const R = radius(r) * 1.7, h = g.createRadialGradient(r.x, r.y, 0, r.x, r.y, R);
+      h.addColorStop(0, "rgba(159,232,255,.28)"); h.addColorStop(1, "rgba(159,232,255,0)");
+      g.fillStyle = h; g.beginPath(); g.arc(r.x, r.y, R, 0, 6.28); g.fill();
+    }
+    g.save(); g.translate(r.x, r.y); g.rotate(r.a);
+    g.globalAlpha = r.born;
+    drawRock(r.i, (-s.w * sc) / 2, (-s.h * sc) / 2, s.w * sc, s.h * sc);
+    g.restore();
+  }
+  if (state !== "pan") {
+    g.globalCompositeOperation = "lighter";
+    for (const q of parts) { g.fillStyle = "rgba(" + q.c + "," + Math.min(1, q.l * 1.6) + ")"; g.fillRect(q.x, q.y, q.s, q.s); }
+    for (const r of rings) {
+      const k = 1 - r.l;
+      g.lineWidth = 2 + 10 * r.l; g.strokeStyle = "rgba(255,210,150," + r.l * 0.8 + ")";
+      g.beginPath(); g.arc(r.x, r.y, r.R * (0.25 + 0.95 * k), 0, 6.28); g.stroke();
+      if (r.l > 0.7 && r.R > 120) { g.fillStyle = "rgba(255,240,210," + (r.l - 0.7) * 1.6 + ")"; g.beginPath(); g.arc(r.x, r.y, r.R * 0.9, 0, 6.28); g.fill(); }
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+  g.restore();
+}
+
+let last = 0;
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000 || 0);
+  last = now;
+  step(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+// On the table a stone pops when the finger lifts without moving, so swipes can scroll the page instead.
+let press = null;
+canvas.addEventListener("pointerdown", (e) => {
+  if (state === "table") { press = { x: e.clientX, y: e.clientY, id: e.pointerId }; return; }
+  e.preventDefault();
+  if (state !== "space") return;
+  hold = { x: e.clientX, y: e.clientY, t0: performance.now(), id: e.pointerId };
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+});
+canvas.addEventListener("pointermove", (e) => { if (hold && e.pointerId === hold.id) { hold.x = e.clientX; hold.y = e.clientY; } });
+function release(e) {
+  if (press && e.pointerId === press.id) {
+    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    press = null;
+    if (e.type === "pointerup" && moved < 10 && state === "table") { audio(); tapTable(e.clientX, e.clientY); }
+    return;
+  }
+  if (!hold || e.pointerId !== hold.id) return;
+  const c = charge(), h = hold;
+  hold = null;
+  blast(h.x, h.y, c);
+}
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+$("rest").onclick = () => { audio(); let k = 0; STONES.forEach((s, i) => { if (!gone[i]) setTimeout(() => popRock(i), 60 * k++); }); };
+$("sound").onclick = () => { sound = !sound; $("sound").textContent = sound ? "🔊" : "🔇"; };
+addEventListener("resize", resize);
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

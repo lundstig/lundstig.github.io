@@ -1,0 +1,609 @@
+/* lundstig.com. Every design decision is a custom property in :root, which tune.html edits live. */
+
+@font-face { font-family: "Newsreader"; src: url("fonts/newsreader.woff2") format("woff2"); font-weight: 400 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("fonts/newsreader-italic.woff2") format("woff2"); font-weight: 400 600; font-style: italic; font-display: swap; }
+@font-face { font-family: "Cormorant Garamond"; src: url("fonts/cormorant.woff2") format("woff2"); font-weight: 500 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Cormorant Garamond"; src: url("fonts/cormorant-italic.woff2") format("woff2"); font-weight: 500 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Libertinus Math"; src: url("fonts/libertinus-math.woff2") format("woff2"); font-display: swap; }
+
+:root {
+  /* Colour */
+  --paper: #fff6ea;
+  --ink: #2f2a33;
+  --muted: #8a6f5c;
+  --accent: #e8622c;
+  --grain: 0.06;
+
+  /* Type */
+  --font-body: "Newsreader", "Iowan Old Style", Charter, Georgia, serif;
+  --font-display: "Cormorant Garamond", "Newsreader", Georgia, serif;
+  --font-math: "Libertinus Math", math;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --text-size: 1.1375rem;
+  --leading: 1.61;
+  --body-weight: 400;
+  --display-weight: 600;
+  --title-size: 3.25rem;
+  --heading-scale: 1.72;
+  --meta-tracking: 0.04em;
+
+  /* Layout */
+  --measure: 39.5rem;
+  --rail: 12rem;
+  --gutter: 3.5rem;
+  --note-width: 14rem;
+  --link-underline: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1e1a1c;
+    --ink: #ede4d8;
+    --muted: #b39c88;
+    --grain: 0.05;
+  }
+}
+
+/* ------------------------------------------------------------------ base */
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 2rem;
+  accent-color: var(--accent);
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1.25rem;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-size);
+  font-weight: var(--body-weight);
+  line-height: var(--leading);
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A faint paper grain, so the background reads as a surface rather than a colour. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  text-decoration-thickness: var(--link-underline);
+  text-underline-offset: 0.18em;
+  transition: color 120ms, text-decoration-color 120ms;
+}
+a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 1px; }
+
+img, svg, canvas { display: block; max-width: 100%; height: auto; }
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Small caps for metadata: dates, labels, the outline heading. */
+.dateline, .fig-label, .writing h2, .post-list time, .site-footer {
+  font-variant-caps: all-small-caps;
+  font-variant-numeric: oldstyle-nums;
+  letter-spacing: var(--meta-tracking);
+}
+
+/* ------------------------------------------------------------- masthead */
+
+.masthead {
+  width: min(100%, var(--measure));
+  margin: 2rem auto 0;
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: -0.8rem; /* line the ring up with the text column */
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  line-height: 1;
+  font-weight: var(--display-weight);
+  text-decoration: none;
+}
+.home-link .mark { width: 64px; height: 64px; }
+
+/* ------------------------------------------------------------------ home */
+
+.home main {
+  width: min(100%, var(--measure));
+  margin: 0 auto;
+  padding-top: clamp(3rem, 12vh, 7rem);
+}
+.home-header { display: flex; align-items: center; gap: 1rem; }
+.home-header .mark { flex: none; width: 4rem; height: 4rem; margin-left: -0.7rem; } /* the ring is drawn inside the canvas with some air around it */
+/* Trim the line box to the capitals, so centring lines the ring up with the letters. */
+.home-header h1 { font-size: var(--title-size); letter-spacing: -0.01em; text-box: trim-both cap alphabetic; }
+.intro { margin-top: 1.5rem; }
+
+.writing { margin-top: 4rem; }
+.writing h2 {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--muted);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.post-list { list-style: none; padding: 0; }
+.post-list a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 1.5rem;
+  padding: 1rem 0;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.post-title { font-family: var(--font-display); font-size: 1.5rem; font-weight: var(--display-weight); line-height: 1.2; }
+.post-list time { color: var(--muted); font-size: 1rem; align-self: baseline; }
+.post-dek { grid-column: 1; color: var(--muted); font-size: 0.95em; margin-top: 0.15rem; }
+.post-list a:hover .post-title { color: var(--accent); }
+
+@media (min-width: 62rem) {
+  /* The mark hangs in the margin, as on the first version of this site. */
+  .home-header { margin-left: calc(-96px - 0.75rem); gap: 0.75rem; }
+  .home-header .mark { width: 96px; height: 96px; margin-left: 0; }
+  /* Same on post pages: the name lines up with the text column, the ring sits left of it. */
+  .home-link { margin-left: calc(-64px - 0.35rem); }
+}
+
+/* ------------------------------------------------------------------ post */
+
+.post-grid {
+  display: grid;
+  grid-template-columns: minmax(0, var(--measure));
+  justify-content: center;
+  padding: clamp(2.5rem, 8vh, 5rem) 0 0;
+}
+
+.post-header h1 { font-size: var(--title-size); letter-spacing: -0.01em; }
+.dek {
+  margin-top: 0.75rem;
+  font-size: 1.2em;
+  line-height: 1.4;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.dateline {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  margin: 1.25rem 0 2.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  color: var(--muted);
+  font-size: 1rem;
+}
+.dateline .updated { margin-left: auto; }
+
+/* Outline + progress. Wide screens: a sticky rail left of the text. Narrow screens: a bar that
+   slides in at the top once the title has scrolled away, naming the current section; tap it for
+   the outline. The orange progress line is its bottom edge. */
+.rail { font-size: 0.9rem; line-height: 1.35; }
+.rail .outline { list-style: none; padding: 0; }
+.outline a { display: block; text-decoration: none; color: var(--muted); }
+.outline a.read { color: color-mix(in srgb, var(--ink) 70%, var(--paper)); }
+.outline a.active { color: var(--accent); }
+.outline a:hover { color: var(--ink); }
+.outline .level-2 { padding-left: 0.9rem; font-size: 0.95em; }
+.progress-fill { height: 100%; background: var(--accent); }
+
+@media (max-width: 75.99rem) {
+  html { scroll-padding-top: 4rem; }
+  .rail {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 10;
+    padding: 0 max(1.25rem, env(safe-area-inset-right, 0px)) 0 max(1.25rem, env(safe-area-inset-left, 0px));
+    background: color-mix(in srgb, var(--paper) 97%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+    font-size: 1rem;
+    transform: translateY(-110%);
+    transition: transform 180ms ease;
+  }
+  .rail.shown { transform: none; }
+  .progress { position: absolute; inset: auto 0 0 0; height: 2px; }
+  .progress-fill { transform-origin: left; transform: scaleX(var(--progress, 0)); }
+  .rail-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: min(100%, var(--measure));
+    margin: 0 auto;
+    padding: 0.7rem 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-style: italic;
+    text-align: left;
+    cursor: pointer;
+  }
+  .rail-current { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .rail-toggle::after {
+    content: "";
+    flex: none;
+    width: 0.45em;
+    height: 0.45em;
+    margin-top: -0.25em;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+    transition: transform 150ms;
+  }
+  .rail.open .rail-toggle::after { transform: rotate(-135deg); margin-top: 0.2em; }
+  .rail .outline { display: none; width: min(100%, var(--measure)); margin: 0 auto; max-height: 60vh; overflow-y: auto; padding-bottom: 0.9rem; }
+  .rail.open .outline { display: block; }
+  .outline a { padding: 0.45rem 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail, .rail-toggle::after { transition: none; }
+}
+
+@media (min-width: 76rem) {
+  .post-grid {
+    grid-template-columns: var(--rail) minmax(0, var(--measure)) var(--note-width);
+    column-gap: var(--gutter);
+  }
+  /* The masthead uses the same columns, so the name lines up with the text column. */
+  .post .masthead {
+    width: auto;
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, var(--measure)) var(--note-width);
+    column-gap: var(--gutter);
+    justify-content: center;
+  }
+  .post .home-link { grid-column: 2; justify-self: start; }
+  .post-header { grid-column: 2; }
+  .prose { grid-column: 2; grid-row: 2; }
+  .rail {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    position: sticky;
+    top: 3rem;
+    padding-left: 1rem;
+  }
+  .rail-toggle { display: none; }
+  .progress {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1px;
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .progress-fill { width: 2px; margin-left: -0.5px; transform-origin: top; transform: scaleY(var(--progress, 0)); }
+  .outline li { margin: 0 0 0.5rem; }
+}
+
+/* ----------------------------------------------------------------- prose */
+
+.prose > * + * { margin-top: 1.1em; }
+.prose p { hyphens: auto; text-wrap: pretty; }
+.prose h2 { font-size: calc(1em * var(--heading-scale)); margin-top: 2.2em; }
+.prose h3 { font-size: calc(1em * sqrt(var(--heading-scale))); margin-top: 1.8em; font-style: italic; }
+.prose h2 + *, .prose h3 + * { margin-top: 0.6em; }
+.prose :is(h2, h3) a { text-decoration: none; }
+.prose :is(h2, h3) a:hover::after { content: " #"; color: var(--accent); }
+.prose strong { font-weight: 600; }
+.prose ul, .prose ol { padding-left: 1.4em; }
+.prose li + li { margin-top: 0.3em; }
+.prose li::marker { color: var(--muted); }
+.prose blockquote {
+  padding-left: 1.2em;
+  border-left: 2px solid var(--accent);
+  font-style: italic;
+  color: color-mix(in srgb, var(--ink) 85%, var(--paper));
+}
+
+.prose hr { border: none; height: 1px; width: 4rem; margin: 2.6em auto; background: var(--accent); }
+
+.post .prose > p:first-child::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-size: 3.7em;
+  line-height: 0.82;
+  padding: 0.06em 0.1em 0 0;
+  color: var(--accent);
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.08em 0.3em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.prose pre {
+  overflow-x: auto;
+  padding: 1em 1.2em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  line-height: 1.45;
+}
+.prose pre code { padding: 0; background: none; font-size: 0.8em; }
+
+/* Math */
+math { font-family: var(--font-math); font-size: 1.05em; }
+.equation { display: flex; align-items: center; margin: 1.4em 0; overflow-x: auto; }
+.equation math { flex: 1; }
+.eq-num { color: var(--muted); }
+
+/* Figures. Images keep their own size up to the column width. Tall ones are narrowed so their
+   height fits 80% of the screen; --ratio (width / height) comes from lib/site.typ. */
+.prose figure { margin: 2.6em 0; clear: right; }
+.prose figure img {
+  max-width: min(100%, calc(80vh * var(--ratio, 10)));
+  margin-inline: auto;
+  border-radius: 2px;
+}
+/* A hairline edge so pale photos don't dissolve into the paper. Diagrams (SVG) sit on it directly. */
+.prose figure img:not([src$=".svg"]) {
+  outline: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  outline-offset: -1px;
+}
+.prose figcaption {
+  margin-top: 0.75rem;
+  font-size: 0.85em;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 78%, var(--paper));
+  text-wrap: pretty;
+}
+.fig-label { color: var(--accent); margin-right: 0.5em; font-size: 1.05em; }
+.credit {
+  display: block;
+  margin-top: 0.25em;
+  color: var(--muted);
+  font-variant-caps: all-small-caps;
+  letter-spacing: var(--meta-tracking);
+}
+
+/* 1-bit images (dithering output) keep hard pixel edges when scaled, here and in the lightbox. */
+img[src$="-1bit.png"] { image-rendering: pixelated; }
+
+/* Several images in one figure, labelled (a), (b), … in reading order. */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+  gap: 0.6rem;
+  counter-reset: panel;
+}
+.gallery .cell { position: relative; counter-increment: panel; }
+.prose .gallery img { width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.gallery .cell::after {
+  content: counter(panel, lower-alpha);
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  min-width: 1.6em;
+  padding: 0 0.35em;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-style: italic;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Wide figures run into the right margin on big screens; the caption stays on the text column. */
+@media (min-width: 76rem) {
+  .wide figure { margin-right: calc(-1 * (var(--note-width) + var(--gutter))); }
+  .prose .wide figure img { width: 100%; }
+  .wide figcaption { margin-right: calc(var(--note-width) + var(--gutter)); }
+}
+
+/* Notes. Typst also writes an endnote list; sidenotes make it redundant. */
+section[role="doc-endnotes"] { display: none; }
+.note-ref {
+  font-size: 0.7em;
+  vertical-align: super;
+  line-height: 0;
+  color: var(--accent);
+  font-variant-numeric: lining-nums;
+  padding: 0 0.1em;
+  cursor: pointer;
+}
+.note-toggle { display: none; }
+.note {
+  display: none;
+  font-size: 0.82em;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 80%, var(--paper));
+  text-wrap: pretty;
+}
+.note-toggle:checked + .note {
+  display: block;
+  margin: 0.6em 0 0.8em;
+  padding: 0.6em 0 0.6em 1em;
+  border-left: 2px solid var(--accent);
+}
+.note-num { color: var(--accent); margin-right: 0.4em; font-variant-numeric: lining-nums; }
+.note code { font-size: 0.85em; }
+
+@media (min-width: 76rem) {
+  .note-ref { cursor: default; }
+  .note, .note-toggle:checked + .note {
+    display: block;
+    float: right;
+    clear: right;
+    width: var(--note-width);
+    margin: 0.2em calc(-1 * (var(--note-width) + var(--gutter))) 1em 0;
+    padding: 0;
+    border: none;
+  }
+}
+
+/* ----------------------------------------------------------------- embeds */
+
+/* A toy or demo next to a post, live in the page; its poster is the background while it loads. */
+.embed { display: grid; justify-items: center; gap: 0.7rem; margin: 2.6em 0; }
+.embed iframe {
+  display: block;
+  height: min(80vh, 46rem);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 8%, transparent) center / cover no-repeat;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 18px 40px -18px rgb(0 0 0 / 0.45);
+}
+.embed-full { font-size: 0.85em; color: var(--muted); }
+
+/* Marks drafts, which only dev builds include. */
+.draft {
+  margin-left: 0.6em;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  color: var(--accent);
+  font: 500 0.6em/1.4 var(--font-body);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+.dateline .draft { margin: 0 0.25em 0 0; font-size: 0.85em; }
+
+/* -------------------------------------------------------------- lightbox */
+
+.prose a.zoom { display: block; text-decoration: none; cursor: zoom-in; }
+.gallery a.zoom { height: 100%; }
+
+.lightbox {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.lightbox::backdrop {
+  background: color-mix(in srgb, var(--paper) 98%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.lightbox[open] { display: grid; place-items: center; }
+.lightbox figure {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 3.5rem 1rem 1.5rem;
+  cursor: zoom-out;
+}
+.lightbox img {
+  max-width: min(calc(100vw - 2rem), 1800px);
+  max-height: calc(100dvh - 9rem);
+  object-fit: contain;
+  border-radius: 2px;
+  touch-action: pan-y pinch-zoom;
+}
+.lightbox img:not([src$=".svg"]) { outline: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); outline-offset: -1px; }
+.lightbox figcaption {
+  max-width: 38rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+  color: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+.lightbox button {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 80%, transparent);
+  color: var(--ink);
+  font: 1.4rem/1 var(--font-body);
+  cursor: pointer;
+}
+.lightbox button:hover { color: var(--accent); }
+.lb-close { top: max(0.75rem, env(safe-area-inset-top, 0px)); right: max(0.75rem, env(safe-area-inset-right, 0px)); }
+.lb-prev { left: max(0.75rem, env(safe-area-inset-left, 0px)); top: 50%; translate: 0 -50%; }
+.lb-next { right: max(0.75rem, env(safe-area-inset-right, 0px)); top: 50%; translate: 0 -50%; }
+.lb-count {
+  position: fixed;
+  top: max(1.4rem, env(safe-area-inset-top, 0px));
+  left: max(1.25rem, env(safe-area-inset-left, 0px));
+  margin: 0;
+  color: var(--muted);
+  font-size: 1rem;
+  font-variant-numeric: oldstyle-nums;
+  letter-spacing: var(--meta-tracking);
+}
+.lightbox.single :is(.lb-prev, .lb-next, .lb-count) { display: none; }
+@media (max-width: 40rem) {
+  .lb-prev, .lb-next { top: auto; bottom: max(1rem, env(safe-area-inset-bottom, 0px)); translate: none; }
+  .lightbox figure { padding-bottom: 4.5rem; }
+  .lightbox img { max-height: calc(100dvh - 12rem); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] img { animation: lb-in 160ms ease-out; }
+  @keyframes lb-in { from { opacity: 0; scale: 0.985; } }
+}
+
+/* ---------------------------------------------------------------- footer */
+
+.site-footer {
+  width: min(100%, var(--measure));
+  margin: auto auto 0;
+  padding: 6rem 0 2.5rem;
+  color: var(--muted);
+  font-size: 1rem;
+  text-align: center;
+}
+.site-footer a { text-decoration: none; }
+
+.not-found { width: min(100%, var(--measure)); margin: 5rem auto 0; }
+.not-found h1 { font-size: var(--title-size); }
+
+@media (max-width: 40rem) {
+  body { font-size: calc(var(--text-size) * 0.9); }
+  .post-header h1, .home-header h1 { font-size: calc(var(--title-size) * 0.78); }
+}
+
+@media print {
+  body::before, .rail, .masthead .mark { display: none; }
+  .note { display: inline; float: none; margin: 0; }
+  .note::before { content: " ("; } .note::after { content: ")"; }
+}
